@@ -1,0 +1,43 @@
+# プロフィールの「GitHub Stats」画像を毎日作り直して、output ブランチに置くワークフロー。
+# README はその画像（raw.githubusercontent.com/.../output/stats-*.svg）を表示している。
+name: stats
+
+on:
+  schedule:
+    - cron: "23 18 * * *" # 毎日 03:23（日本時間）
+  workflow_dispatch: # Actions タブから手動でも実行できる
+  push:
+    branches: [main]
+    paths:
+      - "scripts/stats/**"
+      - ".github/workflows/stats.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stats
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build the stats SVGs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/stats/build.py --login "${{ github.repository_owner }}" --out dist
+
+      - name: Publish them to the output branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          git init -q -b output
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Update stats"
+          git push -q -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" output
